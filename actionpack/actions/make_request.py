@@ -1,6 +1,7 @@
 from __future__ import annotations
+import re
 from typing import TypeVar
-from validators import url as is_url
+from urllib.parse import urlsplit
 
 from actionpack import Action
 from actionpack.action import Name
@@ -11,8 +12,21 @@ Session = TypeVar('Session')
 Request = TypeVar('Request')
 Response = TypeVar('Response')
 
+_HOSTNAME = re.compile(r'^(localhost|\d{1,3}(\.\d{1,3}){3}|([a-z0-9-]+\.)+[a-z]{2,})$')
+
+
+def is_url(url) -> bool:
+    try:
+        parts = urlsplit(url)
+    except (TypeError, ValueError):
+        return False
+    return parts.scheme in ('http', 'https') and bool(parts.hostname) and _HOSTNAME.match(parts.hostname) is not None
+
 
 class MakeRequest(Action[Name, Outcome], requires=('requests',)):
+
+    class InvalidURL(ValueError):
+        pass
 
     methods = ('CONNECT', 'GET', 'DELETE', 'HEAD', 'OPTIONS', 'PATCH', 'POST', 'PUT', 'TRACE')
 
@@ -35,7 +49,6 @@ class MakeRequest(Action[Name, Outcome], requires=('requests',)):
     def validate(self) -> MakeRequest[Name, Outcome]:
         if self.method not in self.methods:
             raise ValueError(f'Invalid HTTP method: {self.method}')
-        url_validation = is_url(self.url)
-        if url_validation is not True:
-            raise url_validation
+        if not is_url(self.url):
+            raise self.InvalidURL(f'Not a valid URL: {self.url}')
         return self

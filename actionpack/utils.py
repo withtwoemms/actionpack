@@ -2,6 +2,7 @@ import pickle
 
 from calendar import timegm
 from datetime import datetime
+from datetime import timezone
 from functools import wraps
 from typing import Callable
 from typing import Dict
@@ -83,6 +84,10 @@ def swap(lst: List, idx1: int, idx2: int) -> List:
     return lst
 
 
-def microsecond_timestamp(clock: Callable[[], datetime] = datetime.utcnow) -> int:
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def microsecond_timestamp(clock: Callable[[], datetime] = utc_now) -> int:
     now = clock()
     return int(timegm(now.timetuple()) * 1e6 + now.microsecond)

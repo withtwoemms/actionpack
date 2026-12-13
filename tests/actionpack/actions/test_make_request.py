@@ -3,7 +3,6 @@ import pickle
 from types import ModuleType
 from unittest import TestCase
 from unittest.mock import patch
-from validators import ValidationFailure
 
 from actionpack.action import Result
 from actionpack.actions import MakeRequest
@@ -33,7 +32,7 @@ class MakeRequestTest(TestCase):
         second_action = MakeRequest('GET', 'http://some/invalid/url')
         second_result = second_action.perform()
         self.assertIsInstance(second_result, Result)
-        self.assertIsInstance(second_result.value, ValidationFailure)
+        self.assertIsInstance(second_result.value, MakeRequest.InvalidURL)
 
     @patch('requests.Session.send')
     def test_MakeRequest_has_portable_dependency(self, mock_session_send):
@@ -48,3 +47,19 @@ class MakeRequestTest(TestCase):
 
         self.assertTrue(pickleable(self.action))
         self.assertEqual(unpickled.__dict__, self.action.__dict__)
+
+
+class IsUrlTest(TestCase):
+
+    def test_accepts_http_and_https_urls(self):
+        from actionpack.actions.make_request import is_url
+        self.assertTrue(is_url('https://example.com/path?q=1'))
+        self.assertTrue(is_url('http://localhost:8000/'))
+        self.assertTrue(is_url('http://127.0.0.1/'))
+
+    def test_rejects_other_schemes_and_bare_hosts(self):
+        from actionpack.actions.make_request import is_url
+        self.assertFalse(is_url('ftp://example.com'))
+        self.assertFalse(is_url('http://some/invalid/url'))
+        self.assertFalse(is_url('not a url'))
+        self.assertFalse(is_url(None))

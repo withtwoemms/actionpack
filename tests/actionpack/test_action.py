@@ -1,8 +1,8 @@
 import pickle
 
 from functools import reduce
-from oslash import Left
-from oslash import Right
+from actionpack.either import Left
+from actionpack.either import Right
 from threading import Thread
 from unittest import TestCase
 from unittest.mock import patch
@@ -86,7 +86,7 @@ class ActionTest(TestCase):
         self.assertFalse(result.successful)
         self.assertIn(contents, vessel)
 
-    @patch('oslash.Left.__init__')
+    @patch('actionpack.either.Left.__init__')
     def test_can_react_to_failure_during_catastrophe(self, mock_wrapper):
         def raise_another_failure(e):
             raise e

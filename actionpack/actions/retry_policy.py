@@ -4,7 +4,7 @@ import math
 import random
 
 from enum import Enum
-from oslash import Left
+from actionpack.either import Left
 from string import Template
 from time import sleep
 from typing import Iterable

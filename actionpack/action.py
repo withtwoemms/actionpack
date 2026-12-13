@@ -1,8 +1,5 @@
 from __future__ import annotations
 from functools import partialmethod
-from oslash import Left
-from oslash import Right
-from oslash.either import Either
 from string import Template
 from importlib import import_module
 from importlib.util import find_spec
@@ -13,6 +10,9 @@ from typing import Optional
 from typing import TypeVar
 from typing import Union
 
+from actionpack.either import Either
+from actionpack.either import Left
+from actionpack.either import Right
 from actionpack.utils import microsecond_timestamp
 from actionpack.utils import synchronized
 

@@ -25,10 +25,7 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
 ]
-dependencies = [
-    "OSlash==0.5.1",
-    "validators==0.18.2",
-]
+dependencies = []
 
 [project.urls]
 Homepage = "https://github.com/withtwoemms/actionpack"

@@ -3,7 +3,8 @@ name = "actionpack"
 dynamic = ["version"]
 description = "a lib for describing Actions and how they should be performed"
 readme = "README.md"
-license = { text = "MIT" }
+keywords = ["actions", "pipeline", "procedure", "retry", "workflow"]
+license = "MIT"
 requires-python = ">=3.11"
 authors = [
     { name = "Emmanuel I. Obi", email = "withtwoemms@gmail.com" }
@@ -16,8 +17,9 @@ classifiers = [
     "Intended Audience :: Developers",
     "Intended Audience :: Education",
     "Intended Audience :: Science/Research",
-    "Topic :: Software Development :: Build Tools",
-    "License :: OSI Approved :: MIT License",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Operating System :: OS Independent",
+    "Typing :: Typed",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -31,6 +33,9 @@ dependencies = [
 [project.urls]
 Homepage = "https://github.com/withtwoemms/actionpack"
 Repository = "https://github.com/withtwoemms/actionpack"
+Documentation = "https://github.com/withtwoemms/actionpack#readme"
+Issues = "https://github.com/withtwoemms/actionpack/issues"
+Changelog = "https://github.com/withtwoemms/actionpack/releases"
 
 [project.optional-dependencies]
 test = [
@@ -45,11 +50,14 @@ test = [
 # -----------------------------------------------------------------------------
 
 [build-system]
-requires = ["setuptools>=69", "setuptools_scm>=8"]
+requires = ["setuptools>=77", "setuptools_scm>=8"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["actionpack*"]
+
+[tool.setuptools.package-data]
+actionpack = ["py.typed"]
 
 [tool.setuptools_scm]
 # Version derived from git tags

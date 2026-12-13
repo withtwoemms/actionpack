@@ -4,9 +4,8 @@ from oslash import Left
 from oslash import Right
 from oslash.either import Either
 from string import Template
-from subprocess import PIPE
-from subprocess import run
-from sys import executable as python
+from importlib import import_module
+from importlib.util import find_spec
 from threading import RLock
 from typing import Callable
 from typing import Generic
@@ -197,11 +196,10 @@ class Action(Generic[Name, Outcome], metaclass=ActionType):
             if not requirement:
                 raise self.WhichPackage('do you want to check? Please specify a requirment kwarg.')
 
-            result = run([python, '-m', 'pip', 'show', requirement], stdout=PIPE, stderr=PIPE)
-            if result.returncode != 0:
+            if find_spec(requirement) is None:
                 raise self.PackageMissing(f'so please install "{requirement}" to proceed.')
 
-            setattr(cls, requirement, __import__(requirement))
+            setattr(cls, requirement, import_module(requirement))
 
         class PackageMissing(Exception):
             pass

@@ -1,0 +1,93 @@
+[project]
+name = "actionpack"
+dynamic = ["version"]
+description = "a lib for describing Actions and how they should be performed"
+readme = "README.md"
+keywords = ["actions", "pipeline", "procedure", "retry", "workflow"]
+license = "MIT"
+requires-python = ">=3.11"
+authors = [
+    { name = "Emmanuel I. Obi", email = "withtwoemms@gmail.com" }
+]
+maintainers = [
+    { name = "Emmanuel I. Obi", email = "withtwoemms@gmail.com" }
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Education",
+    "Intended Audience :: Science/Research",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Operating System :: OS Independent",
+    "Typing :: Typed",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+]
+dependencies = [
+    "OSlash==0.5.1",
+    "validators==0.18.2",
+]
+
+[project.urls]
+Homepage = "https://github.com/withtwoemms/actionpack"
+Repository = "https://github.com/withtwoemms/actionpack"
+Documentation = "https://github.com/withtwoemms/actionpack#readme"
+Issues = "https://github.com/withtwoemms/actionpack/issues"
+Changelog = "https://github.com/withtwoemms/actionpack/releases"
+
+[project.optional-dependencies]
+test = [
+    "coverage[toml]>=7.6",
+    "marshmallow>=3.20",
+    "pytest>=8.0",
+    "requests>=2.31",
+]
+
+# -----------------------------------------------------------------------------
+# Build System
+# -----------------------------------------------------------------------------
+
+[build-system]
+requires = ["setuptools>=77", "setuptools_scm>=8"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["actionpack*"]
+
+[tool.setuptools.package-data]
+actionpack = ["py.typed"]
+
+[tool.setuptools_scm]
+# Version derived from git tags
+# no-local-version prevents +gXXXXXX suffixes that PyPI rejects
+local_scheme = "no-local-version"
+
+# -----------------------------------------------------------------------------
+# uv Configuration
+# -----------------------------------------------------------------------------
+
+[tool.uv]
+python-preference = "managed"
+cache-dir = ".uv_cache"
+
+# -----------------------------------------------------------------------------
+# Test and Coverage Configuration
+# -----------------------------------------------------------------------------
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["actionpack"]
+branch = true
+omit = [
+    "**/tests/*",
+]
+
+[tool.coverage.report]
+show_missing = true
+
+[tool.coverage.xml]
+output = "coverage.xml"

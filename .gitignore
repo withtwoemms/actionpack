@@ -130,3 +130,7 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+
+# Local build and test environments
+.actionpack-*/
+.uv_cache/

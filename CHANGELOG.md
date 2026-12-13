@@ -1,0 +1,157 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+Entries before 1.0.0 are not listed here. They remain in the git tags.
+
+## [Unreleased]
+
+## [1.7.15] - 2022-11-28
+
+### Added
+
+- `RetryPolicy.Effort` records the attempts and the culmination of a retry run.
+
+## [1.7.14] - 2022-11-22
+
+### Added
+
+- `RetryPolicy.Backoff` provides constant and exponential backoff strategies.
+
+## [1.7.13] - 2022-10-31
+
+### Changed
+
+- `RetryPolicy` ergonomic improvements.
+
+## [1.7.12] - 2022-10-19
+
+### Fixed
+
+- An expired `RetryPolicy` no longer waits before giving up.
+
+## [1.7.11] - 2022-10-17
+
+### Fixed
+
+- `RetryPolicy` delay proceeds the performance of the wrapped Action.
+
+## [1.7.10] - 2022-10-10
+
+### Changed
+
+- Additional test coverage.
+
+## [1.7.9] - 2022-09-12
+
+### Changed
+
+- Additional `Call` test covering `Closure` with an iterator argument.
+
+## [1.7.8] - 2022-09-07
+
+### Fixed
+
+- A successful `RetryPolicy` records its initial attempt.
+
+## [1.7.7] - 2022-03-02
+
+### Changed
+
+- Improved test coverage.
+
+## [1.7.6] - 2022-02-26
+
+### Added
+
+- Actions can declare reActions.
+
+## [1.7.5] - 2022-02-25
+
+### Added
+
+- `RetryPolicy` records its attempts.
+
+## [1.7.4] - 2022-02-11
+
+### Added
+
+- `mkdir` option on `Write`.
+
+## [1.7.3] - 2022-02-10
+
+### Added
+
+- `Call` Actions can be pipelined.
+
+## [1.7.2] - 2022-01-24
+
+### Fixed
+
+- `Pipeline` can be performed more than once.
+
+## [1.7.1] - 2022-01-21
+
+### Changed
+
+- `Action.Guise` renamed to `Action.Construct`.
+
+## [1.7.0] - 2022-01-21
+
+### Fixed
+
+- A failed `Action` instantiation no longer interrupts.
+
+## [1.6.0] - 2022-01-20
+
+### Changed
+
+- `Procedure` avoids wasteful argument unpacking on instantiation.
+- Better object representations for `Procedure` and `Result`.
+
+## [1.5.3] - 2022-01-18
+
+### Changed
+
+- Python buildtooling updated.
+
+## [1.5.2] - 2021-10-24
+
+### Fixed
+
+- `Write` accepts exceptions.
+
+## [1.5.0] - 2021-10-20
+
+### Changed
+
+- `ReadBytes` and `WriteBytes` renamed to `Read` and `Write`.
+- `Write` can write to standard out and standard error.
+- `Pipeline.Receiver` adds flexibility in choosing `Action` kwargs.
+
+## [1.4.0] - 2021-10-18
+
+### Added
+
+- `Pipeline` abstraction.
+
+## [1.2.2] - 2021-09-29
+
+### Fixed
+
+- `FileExistsError` validation.
+
+## [1.1.0] - 2021-04-14
+
+### Added
+
+- `Action` definitions can declare internal requirements with the `requires` class keyword.
+
+## [1.0.0] - 2021-04-13
+
+### Changed
+
+- `Procedure` execution concurrency is governed by the boolean option `synchronously`.

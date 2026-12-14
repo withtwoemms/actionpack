@@ -2,8 +2,11 @@ name: publish
 
 on:
   push:
-    branches: [main]
-    tags: ['*']
+    branches: [main]   # mainline merges publish to Test PyPI
+    tags: ['*']        # tags publish to PyPI; final tags also get a GitHub release
+
+permissions:
+  contents: write
 
 jobs:
   check:
@@ -18,34 +21,90 @@ jobs:
       - name: Run tests
         run: make test PYTHON=3.13
 
-
-  publish:
-    needs: check
+  verify:
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # NOTE: fetches all history for all branches and tags
+          fetch-depth: 0
+
+      - name: Verify CHANGELOG has a section for this tag
+        run: |
+          TAG=${GITHUB_REF#refs/tags/}
+          # Pre-release tags (a1, b1, rc1) carry no release notes.
+          if echo "$TAG" | grep -qE '[0-9]+\.[0-9]+\.[0-9]+(a|b|rc)[0-9]+$'; then
+            echo "Pre-release tag $TAG: skipping CHANGELOG section check."
+            exit 0
+          fi
+          PATTERN="^## \[$(printf '%s' "$TAG" | sed 's/[.]/\\./g')\]"
+          if ! grep -q "$PATTERN" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## [$TAG]' section."
+            exit 1
+          fi
+          echo "Found '## [$TAG]' in CHANGELOG.md."
+
+      - name: Verify final tag is on main
+        run: |
+          TAG=${GITHUB_REF#refs/tags/}
+          if echo "$TAG" | grep -qE '[0-9]+\.[0-9]+\.[0-9]+(a|b|rc)[0-9]+$'; then
+            echo "Pre-release tag $TAG: skipping mainline check."
+            exit 0
+          fi
+          git fetch -q origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Final tag $TAG is not reachable from main."
+            exit 1
+          fi
+          echo "Tag $TAG is on main."
+
+  publish:
+    needs: [check, verify]
+    if: always() && needs.check.result == 'success' && (needs.verify.result == 'success' || needs.verify.result == 'skipped')
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install uv
         uses: astral-sh/setup-uv@v6
 
-      - name: Build distribution 📦
+      - name: Build distribution
         run: make build
 
-      - name: Publish distribution 📦 to Test PyPI
+      - name: Publish to Test PyPI
+        if: github.ref == 'refs/heads/main'
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           user: __token__
           password: ${{ secrets.test_pypi_password }}
-          skip_existing: true
+          skip-existing: true
           repository-url: https://test.pypi.org/legacy/
 
-      - name: Publish distribution 📦 to PyPI
-        if: startsWith(github.ref, 'refs/tags')
+      - name: Publish to PyPI
+        if: startsWith(github.ref, 'refs/tags/')
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           user: __token__
           password: ${{ secrets.pypi_password }}
-          skip_existing: true
+          skip-existing: true
+
+      - name: Create GitHub release for final tags
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=${GITHUB_REF#refs/tags/}
+          if echo "$TAG" | grep -qE '[0-9]+\.[0-9]+\.[0-9]+(a|b|rc)[0-9]+$'; then
+            echo "Pre-release tag $TAG: no GitHub release."
+            exit 0
+          fi
+          awk -v tag="$TAG" '
+            $0 ~ "^## \\[" tag "\\]" { capture = 1; next }
+            capture && /^## \[/ { exit }
+            capture { print }
+          ' CHANGELOG.md | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' > release_notes.md
+          gh release create "$TAG" dist/* --title "$TAG" --notes-file release_notes.md

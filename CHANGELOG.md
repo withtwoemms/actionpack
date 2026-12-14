@@ -15,6 +15,7 @@ Entries before 1.0.0 are not listed here. They remain in the git tags.
 
 ### Added
 
+- `perform(timeout=...)` returns `Left(TimeoutError)` when the Action runs past the deadline. The result's `abandoned` flag is set, and the worker thread keeps running because it cannot be stopped. A serialized Action makes later performs wait for it.
 - `Action.serialized` opts an Action into running its own performs one at a time.
 
 ### Removed

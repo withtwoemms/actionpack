@@ -4,6 +4,7 @@ from string import Template
 from importlib import import_module
 from importlib.util import find_spec
 from threading import RLock
+from threading import Thread
 from typing import Callable
 from typing import Generic
 from typing import Optional
@@ -41,6 +42,7 @@ class Result(Generic[Outcome]):
             raise self.OutcomeMustBeOfTypeEither
 
         self.produced_at = timestamp_provider()
+        self.abandoned = False
 
     def __repr__(self):
         outcome = 'success' if self.successful else 'failure'
@@ -108,12 +110,49 @@ class Action(Generic[Name, Outcome], metaclass=ActionType):
     def perform(
         self,
         should_raise: bool = False,
-        timestamp_provider: Callable[[], int] = microsecond_timestamp
+        timestamp_provider: Callable[[], int] = microsecond_timestamp,
+        timeout: Optional[float] = None,
     ) -> Result[Outcome]:
+        if timeout is not None:
+            return self._perform_within(timeout, should_raise, timestamp_provider)
         if not self.serialized:
             return self._perform(should_raise, timestamp_provider)
         with self._serial_lock():
             return self._perform(should_raise, timestamp_provider)
+
+    def _perform_within(
+        self,
+        timeout: float,
+        should_raise: bool,
+        timestamp_provider: Callable[[], int],
+    ) -> Result[Outcome]:
+        if timeout <= 0:
+            raise ValueError(f'timeout must be positive: {timeout}')
+
+        done = {}
+
+        def work():
+            try:
+                done['result'] = self.perform(should_raise=should_raise, timestamp_provider=timestamp_provider)
+            except BaseException as error:
+                done['error'] = error
+
+        # The worker cannot be stopped. If it outlives the deadline, its Result is abandoned.
+        worker = Thread(target=work, daemon=True)
+        worker.start()
+        worker.join(timeout)
+
+        if worker.is_alive():
+            error = TimeoutError(f'{self} did not finish within {timeout} seconds')
+            if should_raise:
+                raise error
+            result = Result(Left(error), timestamp_provider)
+            result.abandoned = True
+            return result
+
+        if 'error' in done:
+            raise done['error']
+        return done['result']
 
     def _serial_lock(self) -> RLock:
         with _serial_lock_guard:

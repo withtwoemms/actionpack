@@ -206,3 +206,54 @@ class PipelineTest(TestCase):
 
         self.assertIsInstance(result, Result)
         self.assertEqual(result.value, ('second', ('first', response)))
+
+
+class Echo(Action):
+
+    def __init__(self, value):
+        self.value = value
+
+    def instruction(self):
+        return self.value
+
+
+class Upper(Action):
+
+    def __init__(self, value):
+        self.value = value
+
+    def instruction(self):
+        return self.value.upper()
+
+
+class PipelineStateTest(TestCase):
+
+    def test_iterating_a_Pipeline_does_not_consume_it(self):
+        pipeline = Pipeline(Echo('seed'), Upper, Upper)
+        self.assertEqual(list(pipeline), [Upper, Upper])
+        self.assertEqual(list(pipeline), [Upper, Upper])
+
+    def test_performing_a_Pipeline_repeatedly_gives_the_same_result(self):
+        pipeline = Pipeline(Echo('seed'), Upper, Upper)
+        self.assertEqual(pipeline.perform().value, 'SEED')
+        self.assertEqual(pipeline.perform().value, 'SEED')
+
+    def test_performing_a_Pipeline_leaves_its_Fitting_kwargs_untouched(self):
+        fitting = Pipeline.Fitting(action=Write, **{'append': True, 'to_write': Pipeline.Receiver})
+        before = dict(fitting.kwargs)
+
+        with patch('pathlib.Path.open'), patch('pathlib.Path.exists', return_value=True):
+            pipeline = Pipeline(Echo('x'), fitting)
+            pipeline.perform()
+            pipeline.perform()
+
+        self.assertEqual(fitting.kwargs, before)
+
+    def test_threads_performing_one_Pipeline_agree(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        pipeline = Pipeline(Echo('seed'), Upper, Upper)
+        with ThreadPoolExecutor(max_workers=8) as executor:
+            values = list(executor.map(lambda _: pipeline.perform().value, range(32)))
+
+        self.assertEqual(set(values), {'SEED'})

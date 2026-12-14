@@ -9,6 +9,10 @@ Entries before 1.0.0 are not listed here. They remain in the git tags.
 
 ## [Unreleased]
 
+### Fixed
+
+- `Write` writes the prefix and the data together for bytes in append mode and overwrite mode, and for str in overwrite mode.
+
 ## [1.7.15] - 2022-11-28
 
 ### Added

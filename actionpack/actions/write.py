@@ -54,7 +54,7 @@ class Write(Action[Name, int]):
             return None
 
         if isinstance(self.to_write, bytes):
-            mode, msg = 'ab', self.prefix if self.prefix else b'' + self.to_write
+            mode, msg = 'ab', (self.prefix or b'') + self.to_write
         elif isinstance(self.to_write, str):
             mode, msg = 'a', f"{self.prefix if self.prefix else ''}{self.to_write}"
         else:
@@ -67,7 +67,7 @@ class Write(Action[Name, int]):
             rchar = b'\n' if mode == 'ab' else '\n'
             self.path.open(mode).write(msg + rchar)
         else:
-            self.path.write_bytes(msg) if isinstance(msg, bytes) else self.path.write_text(self.to_write)
+            self.path.write_bytes(msg) if isinstance(msg, bytes) else self.path.write_text(msg)
         return str(self.path.absolute())
 
     def validate(self) -> Write[Name, int]:

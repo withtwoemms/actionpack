@@ -5,6 +5,7 @@ from contextlib import redirect_stderr
 from io import StringIO
 from os import getcwd as cwd
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -174,3 +175,29 @@ class WriteTest(TestCase):
 
         self.assertTrue(pickleable(action))
         self.assertEqual(unpickled.__dict__, action.__dict__)
+
+
+class WritePrefixTest(TestCase):
+    """Content written to disk is the prefix followed by the data, in every mode."""
+
+    def setUp(self):
+        self.directory = TemporaryDirectory()
+        self.path = f'{self.directory.name}/file'
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def test_bytes_prefix_is_written_with_data_in_append_mode(self):
+        Write(self.path, b'payload', prefix=b'[ts] ', append=True).perform(should_raise=True)
+
+        self.assertEqual(Path(self.path).read_bytes(), b'[ts] payload\n')
+
+    def test_bytes_prefix_is_written_with_data_in_overwrite_mode(self):
+        Write(self.path, b'payload', prefix=b'[ts] ', overwrite=True).perform(should_raise=True)
+
+        self.assertEqual(Path(self.path).read_bytes(), b'[ts] payload')
+
+    def test_str_prefix_is_written_with_data_in_overwrite_mode(self):
+        Write(self.path, 'payload', prefix='[ts] ', overwrite=True).perform(should_raise=True)
+
+        self.assertEqual(Path(self.path).read_text(), '[ts] payload')

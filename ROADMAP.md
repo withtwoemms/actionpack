@@ -1,0 +1,44 @@
+# Roadmap
+
+actionpack names each minor release after an action movie, in alphabetical order. The GitHub release is the lowercase slug of the title, and patch releases share their minor's codename.
+
+## Released
+
+| Version | Codename | Release |
+|---|---|---|
+| 1.7.x | Fantastic Planet | [`fantastic-planet`](https://github.com/withtwoemms/actionpack/releases/tag/1.7.0) (current) |
+| 1.6.0 | Ex Machina | [`ex-machina`](https://github.com/withtwoemms/actionpack/releases/tag/1.6.0) |
+| 1.5.0 | The Deer Hunter | [`deer-hunter`](https://github.com/withtwoemms/actionpack/releases/tag/1.5.0) |
+| 1.4.0 | Con Air | [`con-air`](https://github.com/withtwoemms/actionpack/releases/tag/1.4.0) |
+| 1.1.0 | Beverly Hills Cop | [`beverly-hills-cop`](https://github.com/withtwoemms/actionpack/releases/tag/1.1.0) |
+| 1.0.0 | Alita: Battle Angel | [`alita-battle-angel`](https://github.com/withtwoemms/actionpack/releases/tag/1.0.0) |
+
+## Planned
+
+**1.7.x patches (Fantastic Planet, complete).** No API changes.
+- Python 3.11 through 3.14 supported, with a `pyproject.toml` and modern packaging.
+- Dependency checks use `importlib` instead of a `pip` subprocess, so actionpack works in environments without `pip`.
+- The pinned OSlash and validators dependencies are removed. `Left` and `Right` stay importable.
+- CI and publishing modernized.
+
+**1.8.0 Gravity.** Timeouts and real concurrency.
+- `perform(timeout=...)` returns `Left(TimeoutError)` when the deadline passes. `Result` reports `abandoned=True` if the work is still running.
+- A cooperative `deadline` helper lets long Actions check the clock between steps.
+- `RetryPolicy` accepts a total time budget.
+- The process-wide lock is removed. See the thread safety notes below.
+
+**1.9.0 Hellboy.** Async `perform`.
+
+**1.10.0 Iron Man.** `actionpack.actions` moves to a separate contrib package. This is a breaking change.
+
+## Thread safety in 1.8.0
+
+The global lock protected every `perform` call. Removing it means thread safety is the caller's responsibility, with these rules.
+
+- An Action instance can be performed from several threads only if its state does not change during a perform. Set `name` and any other attributes before sharing it.
+- `RetryPolicy` is single-use and serialized. Concurrent performs of one instance run one at a time, and performing it a second time is an error.
+- `Procedure` objects hold iterators. Build one per thread, or use the per-instance lock below.
+- Actions that touch shared resources, such as writing the same file, need their own locks.
+- For Actions that must run one at a time, set `serialized = True` on the class. Each instance then gets its own lock, and `perform` calls on that instance run in sequence.
+
+The timeout worker keeps running after the caller gives up. If the Action is `serialized`, later performs on that instance wait for the worker to finish. Otherwise they can overlap with it.

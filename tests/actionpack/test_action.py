@@ -3,6 +3,7 @@ import pickle
 from functools import reduce
 from actionpack.either import Left
 from actionpack.either import Right
+from threading import Lock
 from threading import Thread
 from unittest import TestCase
 from unittest.mock import patch
@@ -128,12 +129,15 @@ class ActionTest(TestCase):
         self.assertEqual(unpickled.result, action.result)
         self.assertEqual(unpickled.state, action.state)
 
-    def test_can_safely_perform_Actions_concurrently(self):
+    def test_callers_can_guard_a_shared_resource_across_concurrent_performs(self):
+        # Actions no longer share a process-wide lock. A resource shared by Actions is guarded by its caller.
         file = FakeFile(b'Hello.', 'wb')
+        file_lock = Lock()
 
         def perform_and_collect(action: Action, results: list):
-            action.perform()
-            results.append(file.read())
+            with file_lock:
+                action.perform()
+                results.append(file.read())
 
         initial_file_contents = file.read()
         action1 = FakeWrite(file, b' How are you?', delay=0.2)

@@ -9,6 +9,14 @@ Entries before 1.0.0 are not listed here. They remain in the git tags.
 
 ## [Unreleased]
 
+### Added
+
+- `Action.serialized` opts an Action into running its own performs one at a time.
+
+### Removed
+
+- The process-wide lock around `perform`, including `Action.lock`. Actions run concurrently unless they set `serialized = True`. Callers that share a resource across threads must guard it with their own lock.
+
 ### Fixed
 
 - `Write` writes the prefix and the data together for bytes in append mode and overwrite mode, and for str in overwrite mode.

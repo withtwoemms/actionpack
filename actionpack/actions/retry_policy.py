@@ -20,6 +20,9 @@ from actionpack.utils import tally
 
 class RetryPolicy(Action[Name, Outcome]):
 
+    # A RetryPolicy is single-use, so concurrent performs of one instance must not race its check.
+    serialized = True
+
     def __init__(
         self,
         action: Action[Name, Outcome],

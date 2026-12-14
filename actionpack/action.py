@@ -14,7 +14,6 @@ from actionpack.either import Either
 from actionpack.either import Left
 from actionpack.either import Right
 from actionpack.utils import microsecond_timestamp
-from actionpack.utils import synchronized
 
 
 Outcome = TypeVar('Outcome')
@@ -63,6 +62,10 @@ class Result(Generic[Outcome]):
         pass
 
 
+# Guards lazy creation of per-instance locks, so two threads cannot create two locks for one instance.
+_serial_lock_guard = RLock()
+
+
 class ActionType(type):
 
     def __call__(self, *args, reaction: Optional[Action[T, V]] = None, **kwargs):
@@ -95,19 +98,28 @@ class Action(Generic[Name, Outcome], metaclass=ActionType):
 
     _name: Optional[Name] = None
 
-    lock = RLock()
+    # Set True on a class to serialize perform calls on each instance. Other instances run in parallel.
+    serialized = False
     requirements = tuple()
 
     def instruction(self):
         pass
 
-    @synchronized(lock)
     def perform(
         self,
         should_raise: bool = False,
         timestamp_provider: Callable[[], int] = microsecond_timestamp
     ) -> Result[Outcome]:
-        return self._perform(should_raise, timestamp_provider)
+        if not self.serialized:
+            return self._perform(should_raise, timestamp_provider)
+        with self._serial_lock():
+            return self._perform(should_raise, timestamp_provider)
+
+    def _serial_lock(self) -> RLock:
+        with _serial_lock_guard:
+            if '_serial' not in self.__dict__:
+                self.__dict__['_serial'] = RLock()
+            return self.__dict__['_serial']
 
     def validate(self):
         return self
@@ -160,7 +172,9 @@ class Action(Generic[Name, Outcome], metaclass=ActionType):
             cls.requirements += requires
 
     def __getstate__(self):
-        return vars(self)
+        state = dict(vars(self))
+        state.pop('_serial', None)  # locks cannot be pickled
+        return state
 
     def __setstate__(self, state):
         self.__dict__.update(state)

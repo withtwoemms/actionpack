@@ -9,6 +9,10 @@ Entries before 1.0.0 are not listed here. They remain in the git tags.
 
 ## [Unreleased]
 
+### Changed
+
+- `ROADMAP.md` lists the planned minor releases and the thread-safety rules for 1.8.0.
+
 ### Added
 
 - `Action.serialized` opts an Action into running its own performs one at a time.

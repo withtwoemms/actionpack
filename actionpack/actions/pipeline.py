@@ -1,6 +1,7 @@
 from collections import OrderedDict
 from inspect import signature
 from typing import Callable
+from typing import Iterator
 from typing import Optional
 
 from actionpack import Action
@@ -23,14 +24,17 @@ class Pipeline(Action):
                 raise TypeError(f'Must be an {ActionType.__name__}: {action_type}')
 
         self.action_types = action_types
-        self._action_types = iter(action_types)
 
     def instruction(self):
-        return self.flush(self.action).perform(should_raise=self.should_raise).value
+        # Each perform walks its own iterator, so performs share no state.
+        action_types = iter(self.action_types)
+        return self.flush(self.action, action_types).perform(should_raise=self.should_raise).value
 
     # recursive
-    def flush(self, given_action: Optional[Action] = None) -> Action:
-        next_action_type = next(self)
+    def flush(self, given_action: Optional[Action] = None, action_types: Optional[Iterator] = None) -> Action:
+        if action_types is None:
+            action_types = iter(self.action_types)
+        next_action_type = next(action_types, None)
 
         if next_action_type:
             params_dict = OrderedDict(signature(next_action_type.__init__).parameters.items())
@@ -41,31 +45,26 @@ class Pipeline(Action):
                 params_dict = OrderedDict(signature(next_action_type.action.__init__).parameters.items())
                 params_dict.pop('self', None)
                 params = list(params_dict.keys())
+                # Copy the Fitting's kwargs so the class-level dict is never written during a perform.
+                kwargs = dict(next_action_type.kwargs)
                 conduit = first(params)
-                key = key_for(Pipeline.Receiver, dict(next_action_type.kwargs))
-                if conduit in next_action_type.kwargs and key:
+                key = key_for(Pipeline.Receiver, kwargs)
+                if conduit in kwargs and key:
                     params = swap(params, 0, params.index(key))
                 keyed_result = dict(zip(params, [keyed_result['action']]))
                 if conduit == 'closure':
                     keyed_result['closure'] = Closure(next_action_type.enclose, keyed_result['closure'])
-                next_action_type.kwargs.update(keyed_result)
-                next_action = next_action_type.action(**next_action_type.kwargs)
-                next_action_type.kwargs[key] = Pipeline.Receiver
+                kwargs.update(keyed_result)
+                next_action = next_action_type.action(**kwargs)
             else:
                 next_action = next_action_type(**keyed_result)
 
-            return self.flush(next_action)
+            return self.flush(next_action, action_types)
 
         return given_action
 
     def __iter__(self):
-        return self._action_types
-
-    def __next__(self):
-        try:
-            return next(self._action_types)
-        except StopIteration:
-            self._action_types = iter(self.action_types)
+        return iter(self.action_types)
 
     class Receiver:
         pass

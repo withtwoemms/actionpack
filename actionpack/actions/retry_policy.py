@@ -6,8 +6,10 @@ import random
 from enum import Enum
 from actionpack.either import Left
 from string import Template
+from time import monotonic
 from time import sleep
 from typing import Iterable
+from typing import Optional
 
 from actionpack import Action
 from actionpack.action import Result
@@ -32,7 +34,8 @@ class RetryPolicy(Action[Name, Outcome]):
         backoff: str = 'CONSTANT',
         jitter_percentage: float = 1.0,
         should_record: bool = False,
-        should_show_effort: bool = False
+        should_show_effort: bool = False,
+        budget: Optional[float] = None,
     ):
         if not isinstance(max_retries, int) or max_retries < 0:
             raise self.Invalid(f'The number of max_retries must be greater than zero. Given max_retries={max_retries}.')
@@ -40,9 +43,13 @@ class RetryPolicy(Action[Name, Outcome]):
             raise self.Invalid(f'The number of max_retries must be greater than zero. Given max_retries={max_retries}.')
         if should_show_effort and not should_record:
             raise self.Invalid('Attempts must be recorded to show Effort.')
+        if budget is not None and budget <= 0:
+            raise self.Invalid(f'The budget must be greater than zero seconds. Given budget={budget}.')
 
         self.action = action
         self.backoff = RetryPolicy.Backoff(backoff)
+        # Seconds allowed for all attempts and the delays between them. No attempt starts once it is spent.
+        self.budget = budget
         self.delay_between_attempts = delay_between_attempts
         self.jitter_percentage = jitter_percentage
         self.max_delay = max_delay
@@ -83,6 +90,9 @@ class RetryPolicy(Action[Name, Outcome]):
         if not isinstance(counter, int) or counter < -1:
             raise self.Invalid(f'Cannot proceed with given `counter` param value: {counter}.')
 
+        started = monotonic()
+        out_of_time = False
+
         for _tally in tally(1 + self.max_retries):
             if self.expired:
                 break  # pragma: no cover
@@ -99,9 +109,20 @@ class RetryPolicy(Action[Name, Outcome]):
                 if self.should_show_effort:
                     outcome = self.Effort(*self.attempts, culmination=attempt)
                 return outcome
+            if self.budget is not None:
+                if self.expired:
+                    break  # no attempt follows, so no delay is owed
+                # An attempt in flight is never interrupted. A delay that would outlast the budget is not slept.
+                remaining = self.budget - (monotonic() - started)
+                if remaining <= 0 or with_delay >= remaining:
+                    out_of_time = True
+                    break
             sleep(with_delay)
 
-        outcome = RetryPolicy.Expired(f'Max retries exceeded: {self.max_retries}.')
+        if out_of_time:
+            outcome = RetryPolicy.Expired(f'Budget exceeded: {self.budget}s.')
+        else:
+            outcome = RetryPolicy.Expired(f'Max retries exceeded: {self.max_retries}.')
         if self.should_show_effort:
             return self.Effort(*self.attempts, culmination=Result(Left(outcome)))
 

@@ -257,3 +257,67 @@ class PipelineStateTest(TestCase):
             values = list(executor.map(lambda _: pipeline.perform().value, range(32)))
 
         self.assertEqual(set(values), {'SEED'})
+
+
+class Broken(Action):
+
+    def instruction(self):
+        raise ValueError('original failure')
+
+
+class Picky(Action):
+    """Rejects anything but a str at construction, which hides the failure it was handed."""
+
+    constructed = 0
+
+    def __init__(self, value):
+        Picky.constructed += 1
+        if not isinstance(value, str):
+            raise TypeError('not a str')
+        self.value = value
+
+    def instruction(self):
+        return self.value
+
+
+class PipelineStopOnFailureTest(TestCase):
+
+    def setUp(self):
+        Picky.constructed = 0
+
+    def test_later_Actions_are_constructed_with_the_failure_by_default(self):
+        result = Pipeline(Broken(), Picky, Upper).perform()
+
+        self.assertFalse(result.successful)
+        self.assertIsInstance(result.value, TypeError)
+        self.assertEqual(Picky.constructed, 1)
+
+    def test_stop_on_failure_returns_the_first_failure(self):
+        result = Pipeline(Broken(), Picky, Upper, stop_on_failure=True).perform()
+
+        self.assertFalse(result.successful)
+        self.assertIsInstance(result.value, ValueError)
+        self.assertEqual(str(result.value), 'original failure')
+
+    def test_stop_on_failure_never_constructs_the_remaining_Actions(self):
+        Pipeline(Broken(), Picky, Upper, stop_on_failure=True).perform()
+
+        self.assertEqual(Picky.constructed, 0)
+
+    def test_stop_on_failure_stops_at_a_failure_in_the_middle(self):
+        result = Pipeline(Echo(1), Picky, Upper, stop_on_failure=True).perform()
+
+        self.assertIsInstance(result.value, TypeError)
+
+    def test_stop_on_failure_leaves_a_successful_Pipeline_alone(self):
+        result = Pipeline(Echo('seed'), Picky, Upper, stop_on_failure=True).perform()
+
+        self.assertTrue(result.successful)
+        self.assertEqual(result.value, 'SEED')
+
+    def test_stop_on_failure_applies_to_a_Fitting(self):
+        fitting = Pipeline.Fitting(action=Picky, value=Pipeline.Receiver)
+        result = Pipeline(Broken(), fitting, stop_on_failure=True).perform()
+
+        self.assertIsInstance(result.value, ValueError)
+        self.assertEqual(Picky.constructed, 0)

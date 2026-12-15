@@ -15,9 +15,17 @@ from actionpack.utils import swap
 
 class Pipeline(Action):
 
-    def __init__(self, action: Action, *action_types: ActionType, should_raise: bool = False):
+    def __init__(
+        self,
+        action: Action,
+        *action_types: ActionType,
+        should_raise: bool = False,
+        stop_on_failure: bool = False,
+    ):
         self.action = action
         self.should_raise = should_raise
+        # When set, the first failure is returned as-is and the remaining Actions are never constructed.
+        self.stop_on_failure = stop_on_failure
 
         for action_type in action_types:
             if not isinstance(action_type, ActionType):
@@ -40,7 +48,10 @@ class Pipeline(Action):
             params_dict = OrderedDict(signature(next_action_type.__init__).parameters.items())
             params_dict.pop('self', None)
             params = list(params_dict.keys())
-            keyed_result = dict(zip(params, [given_action.perform(should_raise=self.should_raise).value]))
+            result = given_action.perform(should_raise=self.should_raise)
+            if self.stop_on_failure and not result.successful:
+                return Action.Construct(result.value)
+            keyed_result = dict(zip(params, [result.value]))
             if next_action_type.__name__ == Pipeline.Fitting.__name__:
                 params_dict = OrderedDict(signature(next_action_type.action.__init__).parameters.items())
                 params_dict.pop('self', None)

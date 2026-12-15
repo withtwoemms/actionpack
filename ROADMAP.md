@@ -22,12 +22,12 @@ actionpack names each minor release after an action movie, in alphabetical order
 - CI and publishing modernized.
 
 **1.8.0 Gravity.** Timeouts and real concurrency.
-- `perform(timeout=...)` returns `Left(TimeoutError)` when the deadline passes. `Result` reports `abandoned=True` if the work is still running.
-- A cooperative `deadline` helper lets long Actions check the clock between steps.
+- A timeout is declared with `Action.timeout` or passed to `perform(timeout=...)`. Past the deadline, `perform` returns `Left(TimeoutError)`, and `Result` reports `abandoned=True` if the work is still running. This is timeout return: the work is not stopped unless it checks the deadline.
+- A cooperative `deadline` helper lets long Actions check the clock between steps and stop themselves.
 - `RetryPolicy` accepts a total time budget.
 - The process-wide lock is removed. See the thread safety notes below.
 
-**1.9.0 Hellboy.** Async `perform`.
+**1.9.0 Hellboy.** Async `perform`, which brings cancellation on deadline.
 
 **1.10.0 Iron Man.** `actionpack.actions` moves to a separate contrib package. This is a breaking change.
 

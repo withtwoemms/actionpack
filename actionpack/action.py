@@ -102,6 +102,8 @@ class Action(Generic[Name, Outcome], metaclass=ActionType):
 
     # Set True on a class to serialize perform calls on each instance. Other instances run in parallel.
     serialized = False
+    # Seconds a perform may run before it returns a TimeoutError. A timeout passed to perform takes precedence.
+    timeout: Optional[float] = None
     requirements = tuple()
 
     def instruction(self):
@@ -113,8 +115,16 @@ class Action(Generic[Name, Outcome], metaclass=ActionType):
         timestamp_provider: Callable[[], int] = microsecond_timestamp,
         timeout: Optional[float] = None,
     ) -> Result[Outcome]:
-        if timeout is not None:
-            return self._perform_within(timeout, should_raise, timestamp_provider)
+        deadline = timeout if timeout is not None else self.timeout
+        if deadline is not None:
+            return self._perform_within(deadline, should_raise, timestamp_provider)
+        return self._perform_serially(should_raise, timestamp_provider)
+
+    def _perform_serially(
+        self,
+        should_raise: bool,
+        timestamp_provider: Callable[[], int],
+    ) -> Result[Outcome]:
         if not self.serialized:
             return self._perform(should_raise, timestamp_provider)
         with self._serial_lock():
@@ -133,7 +143,7 @@ class Action(Generic[Name, Outcome], metaclass=ActionType):
 
         def work():
             try:
-                done['result'] = self.perform(should_raise=should_raise, timestamp_provider=timestamp_provider)
+                done['result'] = self._perform_serially(should_raise, timestamp_provider)
             except BaseException as error:
                 done['error'] = error
 

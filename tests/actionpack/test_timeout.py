@@ -1,8 +1,9 @@
-import threading
 import time
 from unittest import TestCase
 
 from actionpack import Action
+from actionpack import KeyedProcedure
+from actionpack import Procedure
 
 
 class Sleepy(Action):
@@ -19,6 +20,11 @@ class Sleepy(Action):
 class SerialSleepy(Sleepy):
 
     serialized = True
+
+
+class Impatient(Sleepy):
+
+    timeout = 0.1
 
 
 class Fails(Action):
@@ -86,3 +92,46 @@ class TimeoutTest(TestCase):
 
         self.assertTrue(second.successful)
         self.assertLess(time.monotonic() - started, 0.3)
+
+    def test_class_level_timeout_applies_to_every_perform(self):
+        result = Impatient(delay=1.0).perform()
+
+        self.assertIsInstance(result.value, TimeoutError)
+        self.assertTrue(result.abandoned)
+
+    def test_instance_timeout_overrides_the_class_level_timeout(self):
+        action = Impatient(delay=0.3)
+        action.timeout = 2.0
+
+        self.assertTrue(action.perform().successful)
+
+    def test_perform_timeout_overrides_the_declared_timeout(self):
+        result = Impatient(delay=0.3).perform(timeout=2.0)
+
+        self.assertTrue(result.successful)
+
+    def test_Procedure_honors_declared_timeouts_synchronously(self):
+        results = list(Procedure([Impatient(delay=1.0), Impatient(delay=1.0)]).execute())
+
+        self.assertEqual([type(result.value) for result in results], [TimeoutError, TimeoutError])
+
+    def test_Procedure_honors_declared_timeouts_across_threads(self):
+        started = time.monotonic()
+        results = list(Procedure([Impatient(delay=1.0), Impatient(delay=1.0)]).execute(synchronously=False))
+
+        self.assertLess(time.monotonic() - started, 0.9)
+        self.assertEqual([type(result.value) for result in results], [TimeoutError, TimeoutError])
+
+    def test_KeyedProcedure_honors_declared_timeouts_across_threads(self):
+        actions = [Impatient(delay=1.0).set(name='a'), Impatient(delay=1.0).set(name='b')]
+        results = dict(KeyedProcedure(actions).execute(synchronously=False))
+
+        self.assertEqual({type(result.value) for result in results.values()}, {TimeoutError})
+
+    def test_Procedure_threads_respect_serialized_instances(self):
+        action = SerialSleepy(delay=0.3)
+        started = time.monotonic()
+        results = list(Procedure([action, action]).execute(synchronously=False))
+
+        self.assertTrue(all(result.successful for result in results))
+        self.assertGreaterEqual(time.monotonic() - started, 0.55)

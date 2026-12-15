@@ -15,6 +15,7 @@ Entries before 1.0.0 are not listed here. They remain in the git tags.
 
 ### Added
 
+- `Action.timeout` declares a deadline in seconds for every perform of an Action, and `perform(timeout=...)` overrides it for one call. A perform that runs past the deadline returns `Left(TimeoutError)`. The result's `abandoned` flag is set, and the worker thread keeps running because it cannot be stopped. A serialized Action makes later performs wait for it.
 - `Action.serialized` opts an Action into running its own performs one at a time.
 
 ### Removed
@@ -23,6 +24,7 @@ Entries before 1.0.0 are not listed here. They remain in the git tags.
 
 ### Fixed
 
+- `Procedure` and `KeyedProcedure` run their Actions through `perform` when executing across threads, so `serialized` and `timeout` apply there too.
 - `Write` writes the prefix and the data together for bytes in append mode and overwrite mode, and for str in overwrite mode.
 
 ## [1.7.15] - 2022-11-28

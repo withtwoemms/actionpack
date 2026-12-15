@@ -376,3 +376,35 @@ class RetryPolicyBudgetTest(TestCase):
             action = RetryPolicy(Flaky(), max_retries=1, budget=budget)
             self.assertIsInstance(action, Action.Construct)
             self.assertIsInstance(action.perform().value, RetryPolicy.Invalid)
+
+
+class RetryPolicyDelayTest(TestCase):
+
+    @patch('actionpack.actions.retry_policy.sleep')
+    def test_delays_only_between_attempts(self, mock_sleep):
+        action = Flaky()
+        result = RetryPolicy(action, max_retries=2, delay_between_attempts=1, jitter_percentage=0).perform()
+
+        self.assertIsInstance(result.value, RetryPolicy.Expired)
+        self.assertEqual(action.performs, 3)
+        self.assertEqual(mock_sleep.call_count, 2)
+
+    @patch('actionpack.actions.retry_policy.sleep')
+    def test_does_not_delay_without_retries(self, mock_sleep):
+        result = RetryPolicy(Flaky(), max_retries=0, delay_between_attempts=1).perform()
+
+        self.assertIsInstance(result.value, RetryPolicy.Expired)
+        mock_sleep.assert_not_called()
+
+    @patch('actionpack.actions.retry_policy.sleep')
+    def test_does_not_delay_after_success(self, mock_sleep):
+        result = RetryPolicy(Flaky(succeeds_on=2), max_retries=2, delay_between_attempts=1).perform()
+
+        self.assertEqual(result.value, 'SUCCEEDED!')
+        self.assertEqual(mock_sleep.call_count, 1)
+
+    def test_invalid_jitter_percentage_is_reported_as_such(self):
+        result = RetryPolicy(Flaky(), max_retries=2, jitter_percentage=250).perform()
+
+        self.assertIsInstance(result.value, RetryPolicy.Invalid)
+        self.assertIn('jitter_percentage=250', str(result.value))

@@ -20,6 +20,7 @@ Entries before 1.0.0 are not listed here. They remain in the git tags.
 - `Action.serialized` opts an Action into running its own performs one at a time.
 - `Action.react_when_abandoned` and `perform(react_when_abandoned=...)` choose whether the reaction of a perform that ran past its timeout still runs. It runs by default.
 - `actionpack.deadline` lets an instruction running under a timeout stop itself: `remaining()`, `expired()` and `check()`, which raises `TimeoutError` once the deadline has passed.
+- `RetryPolicy(..., budget=...)` caps the seconds spent across all attempts and the delays between them. No attempt starts once the budget is spent, and an attempt in flight is not interrupted.
 
 ### Removed
 

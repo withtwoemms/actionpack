@@ -3,6 +3,7 @@ from functools import partialmethod
 from string import Template
 from importlib import import_module
 from importlib.util import find_spec
+from threading import Event
 from threading import RLock
 from threading import Thread
 from typing import Callable
@@ -104,6 +105,8 @@ class Action(Generic[Name, Outcome], metaclass=ActionType):
     serialized = False
     # Seconds a perform may run before it returns a TimeoutError. A timeout passed to perform takes precedence.
     timeout: Optional[float] = None
+    # Set False to skip the reaction of a perform that ran past its timeout. A value passed to perform takes precedence.
+    react_when_abandoned = True
     requirements = tuple()
 
     def instruction(self):
@@ -114,36 +117,45 @@ class Action(Generic[Name, Outcome], metaclass=ActionType):
         should_raise: bool = False,
         timestamp_provider: Callable[[], int] = microsecond_timestamp,
         timeout: Optional[float] = None,
+        react_when_abandoned: Optional[bool] = None,
     ) -> Result[Outcome]:
         deadline = timeout if timeout is not None else self.timeout
         if deadline is not None:
-            return self._perform_within(deadline, should_raise, timestamp_provider)
+            if react_when_abandoned is None:
+                react_when_abandoned = self.react_when_abandoned
+            return self._perform_within(deadline, should_raise, timestamp_provider, react_when_abandoned)
         return self._perform_serially(should_raise, timestamp_provider)
 
     def _perform_serially(
         self,
         should_raise: bool,
         timestamp_provider: Callable[[], int],
+        should_react: Optional[Callable[[], bool]] = None,
     ) -> Result[Outcome]:
         if not self.serialized:
-            return self._perform(should_raise, timestamp_provider)
+            return self._perform(should_raise, timestamp_provider, should_react)
         with self._serial_lock():
-            return self._perform(should_raise, timestamp_provider)
+            return self._perform(should_raise, timestamp_provider, should_react)
 
     def _perform_within(
         self,
         timeout: float,
         should_raise: bool,
         timestamp_provider: Callable[[], int],
+        react_when_abandoned: bool = True,
     ) -> Result[Outcome]:
         if timeout <= 0:
             raise ValueError(f'timeout must be positive: {timeout}')
 
         done = {}
+        abandoned = Event()
+
+        def should_react():
+            return react_when_abandoned or not abandoned.is_set()
 
         def work():
             try:
-                done['result'] = self._perform_serially(should_raise, timestamp_provider)
+                done['result'] = self._perform_serially(should_raise, timestamp_provider, should_react)
             except BaseException as error:
                 done['error'] = error
 
@@ -153,6 +165,7 @@ class Action(Generic[Name, Outcome], metaclass=ActionType):
         worker.join(timeout)
 
         if worker.is_alive():
+            abandoned.set()
             error = TimeoutError(f'{self} did not finish within {timeout} seconds')
             if should_raise:
                 raise error
@@ -197,7 +210,8 @@ class Action(Generic[Name, Outcome], metaclass=ActionType):
     def _perform(
         self,
         should_raise: bool = False,
-        timestamp_provider: Callable[[], int] = microsecond_timestamp
+        timestamp_provider: Callable[[], int] = microsecond_timestamp,
+        should_react: Optional[Callable[[], bool]] = None,
     ) -> Result[Outcome]:
         if not callable(self.instruction):
             outcome = Left(TypeError(f'Must be callable: {self.instruction}'))
@@ -211,7 +225,7 @@ class Action(Generic[Name, Outcome], metaclass=ActionType):
                     raise e
                 outcome = Left(e)
             finally:
-                if self._ActionType__reaction:
+                if self._ActionType__reaction and (should_react is None or should_react()):
                     self._ActionType__reaction.perform(should_raise=should_raise)
 
         return Result(outcome, timestamp_provider)

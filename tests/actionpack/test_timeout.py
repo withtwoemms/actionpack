@@ -33,6 +33,20 @@ class Fails(Action):
         raise ValueError('nope')
 
 
+class Record(Action):
+
+    def __init__(self, reactions: list):
+        self.reactions = reactions
+
+    def instruction(self):
+        self.reactions.append('reacted')
+
+
+class Unreactive(Sleepy):
+
+    react_when_abandoned = False
+
+
 class TimeoutTest(TestCase):
 
     def test_action_finishing_within_timeout_returns_its_result(self):
@@ -135,3 +149,52 @@ class TimeoutTest(TestCase):
 
         self.assertTrue(all(result.successful for result in results))
         self.assertGreaterEqual(time.monotonic() - started, 0.55)
+
+
+class AbandonedReactionTest(TestCase):
+
+    def setUp(self):
+        self.reactions = []
+
+    def wait_for_worker(self):
+        time.sleep(0.5)
+
+    def test_reaction_of_an_abandoned_perform_runs_by_default(self):
+        result = Sleepy(delay=0.3, reaction=Record(self.reactions)).perform(timeout=0.05)
+        self.wait_for_worker()
+
+        self.assertTrue(result.abandoned)
+        self.assertEqual(self.reactions, ['reacted'])
+
+    def test_reaction_of_an_abandoned_perform_can_be_skipped_per_call(self):
+        action = Sleepy(delay=0.3, reaction=Record(self.reactions))
+        result = action.perform(timeout=0.05, react_when_abandoned=False)
+        self.wait_for_worker()
+
+        self.assertTrue(result.abandoned)
+        self.assertEqual(self.reactions, [])
+
+    def test_reaction_of_an_abandoned_perform_can_be_skipped_by_declaration(self):
+        result = Unreactive(delay=0.3, reaction=Record(self.reactions)).perform(timeout=0.05)
+        self.wait_for_worker()
+
+        self.assertTrue(result.abandoned)
+        self.assertEqual(self.reactions, [])
+
+    def test_perform_option_overrides_the_declaration(self):
+        action = Unreactive(delay=0.3, reaction=Record(self.reactions))
+        action.perform(timeout=0.05, react_when_abandoned=True)
+        self.wait_for_worker()
+
+        self.assertEqual(self.reactions, ['reacted'])
+
+    def test_reaction_still_runs_when_the_perform_finishes_in_time(self):
+        result = Unreactive(delay=0.0, reaction=Record(self.reactions)).perform(timeout=1.0)
+
+        self.assertFalse(result.abandoned)
+        self.assertEqual(self.reactions, ['reacted'])
+
+    def test_reaction_still_runs_without_a_timeout(self):
+        Unreactive(delay=0.0, reaction=Record(self.reactions)).perform()
+
+        self.assertEqual(self.reactions, ['reacted'])

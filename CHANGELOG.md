@@ -15,6 +15,7 @@ Entries before 1.0.0 are not listed here. They remain in the git tags.
 
 ### Added
 
+- `Pipeline(..., stop_on_failure=True)` returns the first failure as-is and never constructs the remaining Actions. By default the failure is still handed to the next Action's constructor.
 - `Action.timeout` declares a deadline in seconds for every perform of an Action, and `perform(timeout=...)` overrides it for one call. A perform that runs past the deadline returns `Left(TimeoutError)`. The result's `abandoned` flag is set, and the worker thread keeps running because it cannot be stopped. A serialized Action makes later performs wait for it.
 - `Action.serialized` opts an Action into running its own performs one at a time.
 

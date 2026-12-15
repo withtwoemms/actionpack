@@ -12,6 +12,7 @@ from typing import Optional
 from typing import TypeVar
 from typing import Union
 
+from actionpack import deadline as deadlines
 from actionpack.either import Either
 from actionpack.either import Left
 from actionpack.either import Right
@@ -153,11 +154,17 @@ class Action(Generic[Name, Outcome], metaclass=ActionType):
         def should_react():
             return react_when_abandoned or not abandoned.is_set()
 
+        # Read on the calling thread, so a deadline already in effect here carries into the worker.
+        at = deadlines._starting(timeout)
+
         def work():
+            deadlines._set(at)
             try:
                 done['result'] = self._perform_serially(should_raise, timestamp_provider, should_react)
             except BaseException as error:
                 done['error'] = error
+            finally:
+                deadlines._set(None)
 
         # The worker cannot be stopped. If it outlives the deadline, its Result is abandoned.
         worker = Thread(target=work, daemon=True)

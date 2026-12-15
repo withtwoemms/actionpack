@@ -19,6 +19,7 @@ Entries before 1.0.0 are not listed here. They remain in the git tags.
 - `Action.timeout` declares a deadline in seconds for every perform of an Action, and `perform(timeout=...)` overrides it for one call. A perform that runs past the deadline returns `Left(TimeoutError)`. The result's `abandoned` flag is set, and the worker thread keeps running because it cannot be stopped. A serialized Action makes later performs wait for it.
 - `Action.serialized` opts an Action into running its own performs one at a time.
 - `Action.react_when_abandoned` and `perform(react_when_abandoned=...)` choose whether the reaction of a perform that ran past its timeout still runs. It runs by default.
+- `actionpack.deadline` lets an instruction running under a timeout stop itself: `remaining()`, `expired()` and `check()`, which raises `TimeoutError` once the deadline has passed.
 
 ### Removed
 

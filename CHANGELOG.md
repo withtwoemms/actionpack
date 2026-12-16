@@ -28,6 +28,8 @@ Entries before 1.0.0 are not listed here. They remain in the git tags.
 
 ### Fixed
 
+- `RetryPolicy` no longer sleeps after its final failed attempt before giving up.
+- `RetryPolicy` reports an invalid `jitter_percentage` with its own message.
 - `Procedure` and `KeyedProcedure` run their Actions through `perform` when executing across threads, so `serialized` and `timeout` apply there too.
 - `Write` writes the prefix and the data together for bytes in append mode and overwrite mode, and for str in overwrite mode.
 

@@ -40,7 +40,9 @@ class RetryPolicy(Action[Name, Outcome]):
         if not isinstance(max_retries, int) or max_retries < 0:
             raise self.Invalid(f'The number of max_retries must be greater than zero. Given max_retries={max_retries}.')
         if jitter_percentage not in range(101):
-            raise self.Invalid(f'The number of max_retries must be greater than zero. Given max_retries={max_retries}.')
+            raise self.Invalid(
+                f'The jitter_percentage must be a whole number from 0 to 100. Given jitter_percentage={jitter_percentage}.'
+            )
         if should_show_effort and not should_record:
             raise self.Invalid('Attempts must be recorded to show Effort.')
         if budget is not None and budget <= 0:
@@ -109,9 +111,9 @@ class RetryPolicy(Action[Name, Outcome]):
                 if self.should_show_effort:
                     outcome = self.Effort(*self.attempts, culmination=attempt)
                 return outcome
+            if self.expired:
+                break  # no attempt follows, so no delay is owed
             if self.budget is not None:
-                if self.expired:
-                    break  # no attempt follows, so no delay is owed
                 # An attempt in flight is never interrupted. A delay that would outlast the budget is not slept.
                 remaining = self.budget - (monotonic() - started)
                 if remaining <= 0 or with_delay >= remaining:

@@ -6,7 +6,8 @@ actionpack names each minor release after an action movie, in alphabetical order
 
 | Version | Codename | Release |
 |---|---|---|
-| 1.7.x | Fantastic Planet | [`fantastic-planet`](https://github.com/withtwoemms/actionpack/releases/tag/1.7.0) (current) |
+| 1.8.0 | Gravity | [`gravity`](https://github.com/withtwoemms/actionpack/releases/tag/1.8.0) (current) |
+| 1.7.x | Fantastic Planet | [`fantastic-planet`](https://github.com/withtwoemms/actionpack/releases/tag/1.7.0) |
 | 1.6.0 | Ex Machina | [`ex-machina`](https://github.com/withtwoemms/actionpack/releases/tag/1.6.0) |
 | 1.5.0 | The Deer Hunter | [`deer-hunter`](https://github.com/withtwoemms/actionpack/releases/tag/1.5.0) |
 | 1.4.0 | Con Air | [`con-air`](https://github.com/withtwoemms/actionpack/releases/tag/1.4.0) |
@@ -15,16 +16,17 @@ actionpack names each minor release after an action movie, in alphabetical order
 
 ## Planned
 
-**1.7.x patches (Fantastic Planet, complete).** No API changes.
-- Python 3.11 through 3.14 supported, with a `pyproject.toml` and modern packaging.
+**Packaging and dependencies (complete, shipped in 1.8.0).** No API changes.
+- Python 3.8 through 3.14 supported, with a `pyproject.toml` and modern packaging.
 - Dependency checks use `importlib` instead of a `pip` subprocess, so actionpack works in environments without `pip`.
 - The pinned OSlash and validators dependencies are removed. `Left` and `Right` stay importable.
 - CI and publishing modernized.
 
-**1.8.0 Gravity.** Timeouts and real concurrency.
+**1.8.0 Gravity (complete).** Timeouts and real concurrency.
 - A timeout is declared with `Action.timeout` or passed to `perform(timeout=...)`. Past the deadline, `perform` returns `Left(TimeoutError)`, and `Result` reports `abandoned=True` if the work is still running. This is timeout return: the work is not stopped unless it checks the deadline.
 - A cooperative `deadline` helper lets long Actions check the clock between steps and stop themselves.
-- `RetryPolicy` accepts a total time budget.
+- `RetryPolicy` accepts a total time `budget`.
+- `Pipeline` can stop at its first failure with `stop_on_failure`.
 - The process-wide lock is removed. See the thread safety notes below.
 
 **1.9.0 Hellboy.** Async `perform`, which brings cancellation on deadline.

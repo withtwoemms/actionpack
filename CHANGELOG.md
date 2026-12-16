@@ -11,6 +11,7 @@ Entries before 1.0.0 are not listed here. They remain in the git tags.
 
 ### Changed
 
+- Python 3.8 through 3.14 are supported and tested.
 - `README.md` covers timeouts, `deadline`, thread safety and the `uv` and `make` development setup, with a migration note for `Action.lock`.
 - `ROADMAP.md` lists the planned minor releases and the thread-safety rules for 1.8.0.
 

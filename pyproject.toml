@@ -4,8 +4,7 @@ dynamic = ["version"]
 description = "a lib for describing Actions and how they should be performed"
 readme = "README.md"
 keywords = ["actions", "pipeline", "procedure", "retry", "workflow"]
-license = "MIT"
-requires-python = ">=3.11"
+requires-python = ">=3.8"
 authors = [
     { name = "Emmanuel I. Obi", email = "withtwoemms@gmail.com" }
 ]
@@ -20,6 +19,11 @@ classifiers = [
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Operating System :: OS Independent",
     "Typing :: Typed",
+    # The SPDX `license` key needs setuptools>=77, which cannot build on Python 3.8.
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -47,7 +51,10 @@ test = [
 # -----------------------------------------------------------------------------
 
 [build-system]
-requires = ["setuptools>=77", "setuptools_scm>=8"]
+requires = [
+    "setuptools>=61",
+    "setuptools_scm>=8",
+]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]

@@ -9,9 +9,15 @@ Entries before 1.0.0 are not listed here. They remain in the git tags.
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-16
+
 ### Changed
 
-- Python 3.8 through 3.14 are supported and tested.
+- Python 3.8 through 3.14 are supported and tested. Python 3.7 is no longer supported.
+- actionpack installs with no dependencies. `Left`, `Right` and `Either` come from `actionpack.either`, and URL validation uses the standard library.
+- `MakeRequest` reports an invalid URL with `MakeRequest.InvalidURL`, a `ValueError`.
+- Dependency checks use `importlib` instead of a `pip` subprocess, so `requires` works in environments without `pip`.
+- Packaging moves to `pyproject.toml`, and the package ships a `py.typed` marker.
 - `README.md` covers timeouts, `deadline`, thread safety and the `uv` and `make` development setup, with a migration note for `Action.lock`.
 - `ROADMAP.md` lists the planned minor releases and the thread-safety rules for 1.8.0.
 
@@ -26,10 +32,12 @@ Entries before 1.0.0 are not listed here. They remain in the git tags.
 
 ### Removed
 
+- The pinned `OSlash` and `validators` dependencies.
 - The process-wide lock around `perform`, including `Action.lock`. Actions run concurrently unless they set `serialized = True`. Callers that share a resource across threads must guard it with their own lock.
 
 ### Fixed
 
+- A `Pipeline` shared by threads, or performed more than once, gives each perform its own pass over its Actions and leaves `Pipeline.Fitting` kwargs untouched.
 - `RetryPolicy` no longer sleeps after its final failed attempt before giving up.
 - `RetryPolicy` reports an invalid `jitter_percentage` with its own message.
 - `Procedure` and `KeyedProcedure` run their Actions through `perform` when executing across threads, so `serialized` and `timeout` apply there too.

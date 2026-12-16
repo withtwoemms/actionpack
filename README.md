@@ -68,6 +68,13 @@ Pipeline(listen, record).perform()
 
 > ⚠️ **_NOTE:_**  Writing to stdout is also possible using the `Write.STDOUT` object as a filename. How that works is an exercise left for the user.
 
+When an `Action` in a `Pipeline` fails, the failure is handed to the next `ActionType` in line.
+To stop at the first failure and get it back untouched, say so:
+
+```python
+Pipeline(listen, record, stop_on_failure=True).perform()
+```
+
 ### _Handling multiple Actions at a time_
 
 An `Action` collection can be used to describe a procedure:
@@ -89,7 +96,7 @@ And a `Procedure` can be executed synchronously or otherwise:
 
 ```python
 results = procedure.execute()  # synchronously by default
-_results = procedure.execute(synchronously=False)  # async; not thread safe
+_results = procedure.execute(synchronously=False)  # across threads; results arrive as they complete
 result = next(results)
 print(result.value)
 ```
@@ -110,6 +117,73 @@ first, second = keyed_results.get('saveme'), keyed_results.get('writeme')
 
 > ⚠️ **_NOTE:_**  `Procedure` elements are evaluated _independently_ unlike with a `Pipeline` in which the result of performing an `Action` is passed to the next `ActionType`.
 
+### _What if an Action takes too long?_
+
+Give it a `timeout`.
+Declare one on the class, set one on an instance, or pass one to `.perform`:
+
+```python
+class Fetch(Action):
+    timeout = 5.0  # seconds; every perform honors this
+    ...
+
+result = Fetch().perform()             # gives up after 5 seconds
+result = Fetch().perform(timeout=1.0)  # this call gives up after 1 second
+```
+
+An `Action` still running at its deadline produces a failed `Result` holding a `TimeoutError`, and that `Result` is marked `.abandoned`.
+
+> ⚠️ **_NOTE:_**  A timeout returns on time; it does not cancel. The abandoned work keeps running in the background and its side effects can still happen.
+
+Work that should really stop can check the clock between steps using `deadline`:
+
+```python
+from actionpack import deadline
+
+class Crunch(Action):
+    def instruction(self):
+        for item in self.items:
+            deadline.check()  # raises TimeoutError once the deadline has passed
+            self.process(item)
+```
+
+There's also `deadline.remaining()` and `deadline.expired()`.
+With no timeout in effect, all three do nothing.
+
+A `reaction` attached to an abandoned `Action` still runs when the work finishes.
+Set `react_when_abandoned = False` on the class, or pass it to `.perform`, to skip it.
+
+A `RetryPolicy` can be capped by a total time `budget` covering its attempts and the delays between them:
+
+```python
+RetryPolicy(MakeRequest('GET', 'http://bad-connectivity.com'),
+            max_retries=5,
+            delay_between_attempts=2,
+            budget=10)  # seconds
+```
+
+### _Are Actions thread safe?_
+
+Performing different `Action`s from different threads runs them in parallel.
+Nothing is locked on your behalf, so a resource shared across threads needs a lock of your own:
+
+```python
+file_lock = Lock()
+
+with file_lock:
+    Write('path/to/shared/file', 'sup', append=True).perform()
+```
+
+An `Action` whose performs must happen one at a time can declare that:
+
+```python
+class Careful(Action):
+    serialized = True  # performs of an instance run in sequence
+    ...
+```
+
+> ⚠️ **_NOTE:_**  Versions before 1.8.0 held a process-wide lock around every `.perform`, exposed as `Action.lock`. That lock is gone. Code that leaned on it should use `serialized` or a lock of its own.
+
 ### _For the honeybadgers_
 
 One can also create an `Action` from some arbitrary function
@@ -122,22 +196,18 @@ One can also create an `Action` from some arbitrary function
 
 ### Setup
 
-Build scripting is managed via [`noxfile`](https://nox.thea.codes/en/stable/config.html).
-Execute `nox -l` to see the available commands (set the `USEVENV` environment variable to view virtualenv-oriented commands).
-To get started, simply run `nox`.
-Doing so will install `actionpack` on your PYTHONPATH.
-Using the `USEVENV` environment variable, a virtualenv can be created in the local ".nox/" directory with something like:
+Build scripting is managed with [`uv`](https://docs.astral.sh/uv/) and a `Makefile`.
+Execute `make help` to see the available commands.
+To get started, simply run `make install`.
+Doing so will create a virtualenv with `actionpack` and its test dependencies installed.
+
+All tests can be run with `make test` and a single test can be run with something like the following:
 
 ```
-USEVENV=virtualenv nox -s actionpack-venv-install-3.10
+TESTNAME=<path-to-test-module>::<class-name>::<method-name> make test
 ```
 
-All tests can be run with `nox -s test` and a single test can be run with something like the following:
-
-```
-TESTNAME=<tests-subdir>.<test-module>.<class-name>.<method-name> nox -s test
-```
-
+Use the `PYTHON` variable to pick an interpreter, like `PYTHON=3.12 make test`, or run `make test-all` to cover every supported version.
 Coverage reports are optional and can be disabled using the `COVERAGE` environment variable set to a falsy value like "no".
 
 ### Homebrewed Actions
@@ -146,8 +216,8 @@ Making new `actionpack.actions` is straightforward.
 After defining a class that inherits `Action`, ensure it has an `.instruction` method.
 If any attribute validation is desired, a `.validate` method can be added.
 
-There is no need to add `Action` dependencies to `setup.py`.
-Dependencies required for developing an `Action` go in :::drum roll::: `requirements.txt`.
+`actionpack` itself ships with no dependencies.
+Dependencies required for developing an `Action` go in the `test` extra of `pyproject.toml`.
 When declaring your `Action` class, a `requires` parameter can be passed a tuple.
 
 ```python

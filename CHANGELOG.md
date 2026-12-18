@@ -9,6 +9,10 @@ Entries before 1.0.0 are not listed here. They remain in the git tags.
 
 ## [Unreleased]
 
+### Fixed
+
+- A release build takes its version from the tag that triggered it, and fails if the built files do not match. A release candidate and a final release can share a commit, with plain or annotated tags.
+
 ## [1.8.0] - 2026-12-16
 
 ### Changed

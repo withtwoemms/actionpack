@@ -19,6 +19,7 @@ Entries before 1.0.0 are not listed here. They remain in the git tags.
 - An async instruction that runs past its timeout is cancelled. Its `Result` holds a `TimeoutError` and is not `abandoned`, since nothing is left running. Cancelling the caller cancels the instruction.
 - `serialized` applies to `aperform`: awaited performs of one instance run one at a time on an event loop.
 - `perform` runs an Action with `async def instruction` on an event loop it drives, so a synchronous caller gets cancellation on timeout. This holds in `Procedure` and `KeyedProcedure`, threaded or not. `deadline` works inside such an instruction, and `serialized` holds across threads.
+- `Procedure.aexecute` and `KeyedProcedure.aexecute` perform Actions concurrently on the caller's event loop and yield each `Result` as it finishes. `max_concurrency` limits how many run at once. With `stop_on_failure`, the first failure cancels the Actions still running, and the ones waiting for a turn never start. Gathering Actions on an event loop was first proposed in #157 by @nickflink and @solunaceae.
 - `Action.InsideEventLoop`, raised when `perform` is called on an async Action while an event loop is running. Use `aperform` there.
 
 ### Fixed

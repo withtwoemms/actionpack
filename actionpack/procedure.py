@@ -1,17 +1,72 @@
+import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import as_completed
 from functools import reduce
 from itertools import islice
 from itertools import tee
+from typing import AsyncIterator
 from typing import Generic
 from typing import Iterator
 from typing import Iterable
+from typing import Optional
 from typing import Tuple
 
 from actionpack.action import Name
 from actionpack.action import Outcome
 from actionpack.action import Result
 from actionpack import Action
+
+
+async def _perform_concurrently(
+    actions: Iterable[Action[Name, Outcome]],
+    max_concurrency: Optional[int],
+    should_raise: bool,
+    stop_on_failure: bool,
+) -> AsyncIterator[Tuple[Action[Name, Outcome], Result[Outcome]]]:
+    if max_concurrency is not None and max_concurrency < 1:
+        raise ValueError(f'max_concurrency must be at least 1: {max_concurrency}')
+
+    gate = asyncio.Semaphore(max_concurrency) if max_concurrency is not None else None
+    stopped = False
+
+    async def perform(action):
+        nonlocal stopped
+        if stopped:
+            # A turn came up after the Procedure stopped, before this perform could be cancelled.
+            raise asyncio.CancelledError()
+        try:
+            result = await action.aperform(should_raise=should_raise)
+        except Exception:
+            stopped = True
+            raise
+        if stop_on_failure and not result.successful:
+            stopped = True
+        return action, result
+
+    async def take_turn(action):
+        if gate is None:
+            return await perform(action)
+        async with gate:
+            return await perform(action)
+
+    performs = [asyncio.ensure_future(take_turn(action)) for action in actions]
+    try:
+        for finished in asyncio.as_completed(performs):
+            action, result = await finished
+            yield action, result
+            if stop_on_failure and not result.successful:
+                return
+    finally:
+        # Reached on a failure that stops the Procedure, an exception, or a caller that stops iterating.
+        # Actions still waiting for a turn never start. Running async instructions are cancelled.
+        remaining = [each for each in performs if not each.done()]
+        for each in remaining:
+            each.cancel()
+        if remaining:
+            await asyncio.wait(remaining)
+        for each in performs:
+            if not each.cancelled():
+                each.exception()  # retrieved, so the event loop does not report it as never retrieved
 
 
 class Procedure(Generic[Name, Outcome]):
@@ -48,6 +103,21 @@ class Procedure(Generic[Name, Outcome]):
                 for future in as_completed(futures):
                     yield future.result()
         return True
+
+    async def aexecute(
+        self,
+        max_concurrency: Optional[int] = None,
+        should_raise: bool = False,
+        stop_on_failure: bool = False,
+    ) -> AsyncIterator[Result[Outcome]]:
+        actions, spare = tee(self._actions, 2)
+        self._actions = spare
+        performing = _perform_concurrently(actions, max_concurrency, should_raise, stop_on_failure)
+        try:
+            async for _, result in performing:
+                yield result
+        finally:
+            await performing.aclose()
 
     def __repr__(self):
         actions, spare = tee(self.actions, 2)
@@ -114,6 +184,21 @@ class KeyedProcedure(Procedure[Name, Outcome]):
                 futures = {executor.submit(action.perform, should_raise=should_raise): action for action in self}
                 for future in as_completed(futures):
                     yield (futures[future].name, future.result())
+
+    async def aexecute(
+        self,
+        max_concurrency: Optional[int] = None,
+        should_raise: bool = False,
+        stop_on_failure: bool = False,
+    ) -> AsyncIterator[Tuple[Name, Result[Outcome]]]:
+        actions, spare = tee(self._actions, 2)
+        self._actions = spare
+        performing = _perform_concurrently(actions, max_concurrency, should_raise, stop_on_failure)
+        try:
+            async for action, result in performing:
+                yield (action.name, result)
+        finally:
+            await performing.aclose()
 
     class UnnamedAction(Exception):
         pass

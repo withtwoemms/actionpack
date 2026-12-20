@@ -160,13 +160,7 @@ class Action(Generic[Name, Outcome], metaclass=ActionType):
             return Result(Left(error), timestamp_provider)
 
         def drive(remaining: Optional[float]) -> Result[Outcome]:
-            surrounding = deadlines._current()
-            if remaining is not None:
-                deadlines._set(deadlines._starting(remaining))
-            try:
-                return asyncio.run(self.aperform(should_raise, timestamp_provider, remaining, react_when_abandoned))
-            finally:
-                deadlines._set(surrounding)
+            return asyncio.run(self.aperform(should_raise, timestamp_provider, remaining, react_when_abandoned))
 
         if not self.serialized:
             return drive(timeout)
@@ -230,7 +224,13 @@ class Action(Generic[Name, Outcome], metaclass=ActionType):
         def should_react():
             return react_when_abandoned or not timed_out
 
-        work = asyncio.ensure_future(self._aperform_serially(should_raise, timestamp_provider, should_react))
+        # A task copies its context when created, so the deadline is set for the work and not for the caller.
+        surrounding = deadlines._current()
+        deadlines._set(deadlines._starting(timeout))
+        try:
+            work = asyncio.ensure_future(self._aperform_serially(should_raise, timestamp_provider, should_react))
+        finally:
+            deadlines._set(surrounding)
         try:
             finished, _ = await asyncio.wait({work}, timeout=timeout)
             if not finished:

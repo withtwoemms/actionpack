@@ -1,6 +1,7 @@
-"""A cooperative deadline for the Action being performed on the current thread.
+"""A cooperative deadline for the Action being performed on the current thread or async task.
 
-A perform with a timeout cannot stop its work. The work can stop itself by checking the deadline between steps:
+A perform with a timeout cannot stop a synchronous instruction. The work can stop itself by checking the deadline
+between steps:
 
     from actionpack import deadline
 
@@ -9,16 +10,16 @@ A perform with a timeout cannot stop its work. The work can stop itself by check
             deadline.check()
             self.process(item)
 
-The deadline is thread-local. Actions performed without a timeout on the same thread see the surrounding deadline.
-Threads that an instruction starts, such as the pool threads of a threaded Procedure, do not inherit it. Each
-Action's own timeout still applies there.
+The deadline belongs to the current thread or async task. Actions performed without a timeout there see the
+surrounding deadline, and so do async tasks an instruction starts. Threads that an instruction starts, such as the
+pool threads of a threaded Procedure, do not inherit it. Each Action's own timeout still applies there.
 """
-from threading import local
+from contextvars import ContextVar
 from time import monotonic
 from typing import Optional
 
 
-_state = local()
+_at: ContextVar[Optional[float]] = ContextVar('actionpack_deadline', default=None)
 
 
 def remaining() -> Optional[float]:
@@ -41,15 +42,15 @@ def check():
 
 
 def _current() -> Optional[float]:
-    return getattr(_state, 'at', None)
+    return _at.get()
 
 
 def _starting(timeout: float) -> float:
-    # The earlier of a new deadline and the one already in effect on this thread.
+    # The earlier of a new deadline and the one already in effect here.
     at = monotonic() + timeout
     surrounding = _current()
     return at if surrounding is None else min(at, surrounding)
 
 
 def _set(at: Optional[float]):
-    _state.at = at
+    _at.set(at)

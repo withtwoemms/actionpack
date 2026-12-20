@@ -1,5 +1,9 @@
 from __future__ import annotations
+import asyncio
+from contextvars import copy_context
+from functools import partial
 from functools import partialmethod
+from inspect import iscoroutinefunction
 from string import Template
 from importlib import import_module
 from importlib.util import find_spec
@@ -127,6 +131,73 @@ class Action(Generic[Name, Outcome], metaclass=ActionType):
             return self._perform_within(deadline, should_raise, timestamp_provider, react_when_abandoned)
         return self._perform_serially(should_raise, timestamp_provider)
 
+    async def aperform(
+        self,
+        should_raise: bool = False,
+        timestamp_provider: Callable[[], int] = microsecond_timestamp,
+        timeout: Optional[float] = None,
+        react_when_abandoned: Optional[bool] = None,
+    ) -> Result[Outcome]:
+        if not iscoroutinefunction(self.instruction):
+            # A synchronous instruction runs on a worker thread, so the event loop stays free.
+            perform = partial(self.perform, should_raise, timestamp_provider, timeout, react_when_abandoned)
+            return await asyncio.get_running_loop().run_in_executor(None, copy_context().run, perform)
+
+        deadline = timeout if timeout is not None else self.timeout
+        if deadline is not None:
+            if react_when_abandoned is None:
+                react_when_abandoned = self.react_when_abandoned
+            return await self._aperform_within(deadline, should_raise, timestamp_provider, react_when_abandoned)
+        return await self._aperform_serially(should_raise, timestamp_provider)
+
+    async def _aperform_serially(
+        self,
+        should_raise: bool,
+        timestamp_provider: Callable[[], int],
+        should_react: Optional[Callable[[], bool]] = None,
+    ) -> Result[Outcome]:
+        if not self.serialized:
+            return await self._aperform(should_raise, timestamp_provider, should_react)
+        async with self._aserial_lock():
+            return await self._aperform(should_raise, timestamp_provider, should_react)
+
+    async def _aperform_within(
+        self,
+        timeout: float,
+        should_raise: bool,
+        timestamp_provider: Callable[[], int],
+        react_when_abandoned: bool = True,
+    ) -> Result[Outcome]:
+        if timeout <= 0:
+            raise ValueError(f'timeout must be positive: {timeout}')
+
+        timed_out = False
+
+        def should_react():
+            return react_when_abandoned or not timed_out
+
+        work = asyncio.ensure_future(self._aperform_serially(should_raise, timestamp_provider, should_react))
+        try:
+            finished, _ = await asyncio.wait({work}, timeout=timeout)
+            if not finished:
+                # Unlike a thread, the work can be stopped. Wait for it to unwind, so nothing is left running.
+                timed_out = True
+                work.cancel()
+                await asyncio.wait({work})
+        except asyncio.CancelledError:
+            work.cancel()
+            raise
+
+        if not timed_out:
+            return work.result()
+
+        if not work.cancelled():
+            work.exception()  # retrieved, so the event loop does not report it as never retrieved
+        error = TimeoutError(f'{self} did not finish within {timeout} seconds')
+        if should_raise:
+            raise error
+        return Result(Left(error), timestamp_provider)
+
     def _perform_serially(
         self,
         should_raise: bool,
@@ -190,6 +261,14 @@ class Action(Generic[Name, Outcome], metaclass=ActionType):
                 self.__dict__['_serial'] = RLock()
             return self.__dict__['_serial']
 
+    def _aserial_lock(self) -> asyncio.Lock:
+        # An asyncio lock belongs to one event loop, so each loop that performs this instance gets its own.
+        loop = asyncio.get_running_loop()
+        held = self.__dict__.get('_aserial')
+        if held is None or held[0] is not loop:
+            held = self.__dict__['_aserial'] = (loop, asyncio.Lock())
+        return held[1]
+
     def validate(self):
         return self
 
@@ -237,6 +316,26 @@ class Action(Generic[Name, Outcome], metaclass=ActionType):
 
         return Result(outcome, timestamp_provider)
 
+    async def _aperform(
+        self,
+        should_raise: bool = False,
+        timestamp_provider: Callable[[], int] = microsecond_timestamp,
+        should_react: Optional[Callable[[], bool]] = None,
+    ) -> Result[Outcome]:
+        try:
+            outcome = Right(await self.validate().instruction())
+            if issubclass(type(outcome.value), Exception):
+                raise outcome.value
+        except Exception as e:
+            if should_raise:
+                raise e
+            outcome = Left(e)
+        finally:
+            if self._ActionType__reaction and (should_react is None or should_react()):
+                self._ActionType__reaction.perform(should_raise=should_raise)
+
+        return Result(outcome, timestamp_provider)
+
     def __init_subclass__(cls, requires=None):
         if requires:
             cls.requirements += requires
@@ -244,6 +343,7 @@ class Action(Generic[Name, Outcome], metaclass=ActionType):
     def __getstate__(self):
         state = dict(vars(self))
         state.pop('_serial', None)  # locks cannot be pickled
+        state.pop('_aserial', None)
         return state
 
     def __setstate__(self, state):
@@ -271,6 +371,9 @@ class Action(Generic[Name, Outcome], metaclass=ActionType):
 
         def perform(self, should_raise: bool = False) -> Result:
             return Result(Left(self.failure))
+
+        async def aperform(self, should_raise: bool = False) -> Result:
+            return self.perform(should_raise)
 
         def __repr__(self):
             return f'<Action.Construct[{self.failure.__class__.__name__}]>'

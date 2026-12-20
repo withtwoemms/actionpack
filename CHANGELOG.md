@@ -13,6 +13,12 @@ Entries before 1.0.0 are not listed here. They remain in the git tags.
 
 - `ROADMAP.md` describes the scope of 1.9.0 and lists process execution as a later candidate.
 
+### Added
+
+- `Action.aperform`, an awaitable `perform` that returns the same `Result`. An Action can define `async def instruction`. A synchronous instruction awaited with `aperform` runs on a worker thread, so the event loop stays free. The `aperform` name and the approach of gathering Actions on an event loop come from #157 by @nickflink and @solunaceae.
+- An async instruction that runs past its timeout is cancelled. Its `Result` holds a `TimeoutError` and is not `abandoned`, since nothing is left running. Cancelling the caller cancels the instruction.
+- `serialized` applies to `aperform`: awaited performs of one instance run one at a time on an event loop.
+
 ### Fixed
 
 - A release build takes its version from the tag that triggered it, and fails if the built files do not match. A release candidate and a final release can share a commit, with plain or annotated tags.

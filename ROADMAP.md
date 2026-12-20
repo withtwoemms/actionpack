@@ -29,9 +29,24 @@ actionpack names each minor release after an action movie, in alphabetical order
 - `Pipeline` can stop at its first failure with `stop_on_failure`.
 - The process-wide lock is removed. See the thread safety notes below.
 
-**1.9.0 Hellboy.** Async `perform`, which brings cancellation on deadline.
+**1.9.0 Hellboy.** Async Actions, which bring cancellation on deadline.
+- An Action can define `async def instruction`, and `await action.aperform()` returns the same `Result` as `perform()`.
+- When an async Action runs past its timeout, the work is cancelled. The `Result` holds a `TimeoutError` with `abandoned=False`, since nothing is left running.
+- The instruction and the call are chosen independently, which gives four modes:
+
+  | | `perform()` | `aperform()` |
+  |---|---|---|
+  | `def instruction` | Runs on the caller's thread. A timeout abandons the work. | Runs on a worker thread, so the event loop stays free. A timeout abandons the work. |
+  | `async def instruction` | Runs on an event loop that `perform()` drives. A timeout cancels the work. | Runs on the caller's event loop. A timeout cancels the work. |
+
+- `perform()` on an async Action from inside a running event loop is an error that points to `aperform()`.
+- Reactions stay synchronous.
+- To follow: async execution for `Procedure` and `KeyedProcedure`, with a concurrency limit and cancellation of the remaining Actions at the first failure, and a `deadline` that follows async tasks as well as threads.
 
 **1.10.0 Iron Man.** `actionpack.actions` moves to a separate contrib package. This is a breaking change.
+
+**Later candidates.** Not scheduled.
+- Process execution for synchronous Actions. A process can be stopped, which a thread cannot, so this is the route to cancelling synchronous work. The Action and its result would need to be picklable.
 
 ## Thread safety in 1.8.0
 

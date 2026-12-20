@@ -18,6 +18,8 @@ Entries before 1.0.0 are not listed here. They remain in the git tags.
 - `Action.aperform`, an awaitable `perform` that returns the same `Result`. An Action can define `async def instruction`. A synchronous instruction awaited with `aperform` runs on a worker thread, so the event loop stays free. The `aperform` name and the approach of gathering Actions on an event loop come from #157 by @nickflink and @solunaceae.
 - An async instruction that runs past its timeout is cancelled. Its `Result` holds a `TimeoutError` and is not `abandoned`, since nothing is left running. Cancelling the caller cancels the instruction.
 - `serialized` applies to `aperform`: awaited performs of one instance run one at a time on an event loop.
+- `perform` runs an Action with `async def instruction` on an event loop it drives, so a synchronous caller gets cancellation on timeout. This holds in `Procedure` and `KeyedProcedure`, threaded or not. `deadline` works inside such an instruction, and `serialized` holds across threads.
+- `Action.InsideEventLoop`, raised when `perform` is called on an async Action while an event loop is running. Use `aperform` there.
 
 ### Fixed
 

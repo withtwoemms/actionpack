@@ -10,6 +10,7 @@ from importlib.util import find_spec
 from threading import Event
 from threading import RLock
 from threading import Thread
+from time import monotonic
 from typing import Callable
 from typing import Generic
 from typing import Optional
@@ -125,11 +126,64 @@ class Action(Generic[Name, Outcome], metaclass=ActionType):
         react_when_abandoned: Optional[bool] = None,
     ) -> Result[Outcome]:
         deadline = timeout if timeout is not None else self.timeout
+        if iscoroutinefunction(self.instruction):
+            return self._perform_driven(deadline, should_raise, timestamp_provider, react_when_abandoned)
         if deadline is not None:
             if react_when_abandoned is None:
                 react_when_abandoned = self.react_when_abandoned
             return self._perform_within(deadline, should_raise, timestamp_provider, react_when_abandoned)
         return self._perform_serially(should_raise, timestamp_provider)
+
+    def _perform_driven(
+        self,
+        timeout: Optional[float],
+        should_raise: bool,
+        timestamp_provider: Callable[[], int],
+        react_when_abandoned: Optional[bool],
+    ) -> Result[Outcome]:
+        # An async instruction performed by a synchronous caller runs on an event loop driven from this thread.
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            pass
+        else:
+            raise Action.InsideEventLoop(
+                f'{self} has an async instruction and an event loop is running. Use `await action.aperform()`.'
+            )
+        if timeout is not None and timeout <= 0:
+            raise ValueError(f'timeout must be positive: {timeout}')
+
+        def timed_out() -> Result[Outcome]:
+            error = TimeoutError(f'{self} did not finish within {timeout} seconds')
+            if should_raise:
+                raise error
+            return Result(Left(error), timestamp_provider)
+
+        def drive(remaining: Optional[float]) -> Result[Outcome]:
+            surrounding = deadlines._current()
+            if remaining is not None:
+                deadlines._set(deadlines._starting(remaining))
+            try:
+                return asyncio.run(self.aperform(should_raise, timestamp_provider, remaining, react_when_abandoned))
+            finally:
+                deadlines._set(surrounding)
+
+        if not self.serialized:
+            return drive(timeout)
+
+        # Each driven perform has its own event loop, so performs from other threads are held off with the
+        # thread lock. Time spent waiting for it counts against the timeout.
+        started = monotonic()
+        lock = self._serial_lock()
+        if not lock.acquire(timeout=-1 if timeout is None else timeout):
+            return timed_out()
+        try:
+            remaining = None if timeout is None else timeout - (monotonic() - started)
+            if remaining is not None and remaining <= 0:
+                return timed_out()
+            return drive(remaining)
+        finally:
+            lock.release()
 
     async def aperform(
         self,
@@ -363,6 +417,9 @@ class Action(Generic[Name, Outcome], metaclass=ActionType):
         pass
 
     class Invalid(Exception):
+        pass
+
+    class InsideEventLoop(RuntimeError):
         pass
 
     class Construct:

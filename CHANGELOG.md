@@ -12,6 +12,7 @@ Entries before 1.0.0 are not listed here. They remain in the git tags.
 ### Changed
 
 - `ROADMAP.md` describes the scope of 1.9.0 and lists process execution as a later candidate.
+- `ROADMAP.md` adds reactions that follow their instruction and receive their Action's `Result` to 1.9.0, and lists an awaitable and a resumable `RetryPolicy` as later candidates.
 
 ### Added
 

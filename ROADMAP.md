@@ -40,13 +40,17 @@ actionpack names each minor release after an action movie, in alphabetical order
   | `async def instruction` | Runs on an event loop that `perform()` drives. A timeout cancels the work. | Runs on the caller's event loop. A timeout cancels the work. |
 
 - `perform()` on an async Action from inside a running event loop is an error that points to `aperform()`.
-- Reactions stay synchronous.
+- To follow: a reaction runs the way its own instruction is written. Under `aperform` it is awaited, so an async reaction runs on the event loop and a synchronous one runs on a worker thread. Under `perform` it is performed as before.
+- To follow: `reaction=` accepts a callable that receives the Action and its `Result` and returns the Action to perform. The reaction then fires after the `Result` is built, so it can record what happened or compensate only on failure.
 - To follow: async execution for `Procedure` and `KeyedProcedure`, with a concurrency limit and cancellation of the remaining Actions at the first failure, and a `deadline` that follows async tasks as well as threads.
 
 **1.10.0 Iron Man.** `actionpack.actions` moves to a separate contrib package. This is a breaking change.
+- To decide: whether `RetryPolicy` stays in core.
 
 **Later candidates.** Not scheduled.
 - Process execution for synchronous Actions. A process can be stopped, which a thread cannot, so this is the route to cancelling synchronous work. The Action and its result would need to be picklable.
+- An awaitable `RetryPolicy`. It awaits the wrapped Action and sleeps on the event loop, where today it holds a worker thread while it waits.
+- A `RetryPolicy` that can start from a recorded attempt count and start time, so a caller that journals attempts can continue a retry after a restart.
 
 ## Thread safety in 1.8.0
 
